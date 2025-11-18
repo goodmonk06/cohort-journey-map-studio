@@ -1,0 +1,93 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Cohort {
+  id                    String                    @id @default(cuid())
+  communityId           String
+  key                   String                    @unique
+  name                  String
+  descriptionMarkdown   String?
+  startDate             DateTime
+  endDate               DateTime?
+  createdAt             DateTime                  @default(now())
+
+  members               CohortMember[]
+  milestones            JourneyMilestone[]
+  eventAnnotations      JourneyEventAnnotation[]
+
+  @@index([communityId])
+  @@index([startDate])
+}
+
+model CohortMember {
+  id        String    @id @default(cuid())
+  cohortId  String
+  memberId  String
+  joinedAt  DateTime  @default(now())
+  leftAt    DateTime?
+  role      MemberRole @default(PARTICIPANT)
+  metaJson  String?   @db.Text
+
+  cohort    Cohort    @relation(fields: [cohortId], references: [id], onDelete: Cascade)
+
+  @@index([cohortId])
+  @@index([memberId])
+}
+
+enum MemberRole {
+  PARTICIPANT
+  ASSISTANT
+  MENTOR
+}
+
+model JourneyMilestone {
+  id                  String                    @id @default(cuid())
+  cohortId            String
+  orderIndex          Int
+  title               String
+  descriptionMarkdown String?
+  targetDate          DateTime?
+  tagsJson            String?                   @db.Text
+  createdAt           DateTime                  @default(now())
+
+  cohort              Cohort                    @relation(fields: [cohortId], references: [id], onDelete: Cascade)
+  eventAnnotations    JourneyEventAnnotation[]
+
+  @@unique([cohortId, orderIndex])
+  @@index([cohortId])
+}
+
+model JourneyEventAnnotation {
+  id              String       @id @default(cuid())
+  cohortId        String
+  milestoneId     String?
+  ts              DateTime     @default(now())
+  eventType       EventType
+  summaryMarkdown String       @db.Text
+  impactScore     Int          @default(0)
+  metaJson        String?      @db.Text
+
+  cohort          Cohort       @relation(fields: [cohortId], references: [id], onDelete: Cascade)
+  milestone       JourneyMilestone? @relation(fields: [milestoneId], references: [id], onDelete: SetNull)
+
+  @@index([cohortId])
+  @@index([milestoneId])
+  @@index([ts])
+}
+
+enum EventType {
+  SESSION
+  RITUAL
+  CONFLICT
+  CELEBRATION
+  OTHER
+}
