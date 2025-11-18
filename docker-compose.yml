@@ -18,7 +18,32 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
+    networks:
+      - cohort-network
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: cohort-journey-app
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql://cohort_user:cohort_pass@postgres:5432/cohort_journey_db?schema=public
+      NEXT_PUBLIC_APP_URL: http://localhost:3000
+      NODE_ENV: production
+      LOG_LEVEL: info
+    ports:
+      - "3000:3000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - cohort-network
 
 volumes:
   postgres_data:
     driver: local
+
+networks:
+  cohort-network:
+    driver: bridge

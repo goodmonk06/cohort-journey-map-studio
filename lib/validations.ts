@@ -46,3 +46,38 @@ export const createEventAnnotationSchema = z.object({
   metaJson: z.string().optional(),
   ts: z.string().datetime().optional(),
 });
+
+export const createCohortTemplateSchema = z.object({
+  key: z.string().min(1),
+  name: z.string().min(1),
+  descriptionMarkdown: z.string().optional(),
+  category: z.string().optional(),
+  durationDays: z.number().int().positive().optional(),
+  isPublic: z.boolean().default(true),
+  tagsJson: z.string().optional(),
+  settingsJson: z.string().optional(),
+});
+
+export const createTemplateMilestoneSchema = z.object({
+  title: z.string().min(1),
+  descriptionMarkdown: z.string().optional(),
+  suggestedDayOffset: z.number().int().min(0).optional(),
+  tagsJson: z.string().optional(),
+  orderIndex: z.number().int().min(0),
+});
+
+export const createMemberJourneyEntrySchema = z.object({
+  entryType: z.enum(['REFLECTION', 'GOAL', 'LEARNING', 'CHALLENGE', 'CELEBRATION', 'NOTE']),
+  title: z.string().optional(),
+  contentMarkdown: z.string().min(1),
+  sentiment: z.number().min(-1).max(1).optional(),
+  isPrivate: z.boolean().default(false),
+});
+
+export const createEventResponseSchema = z.object({
+  responseType: z.enum(['ATTENDED', 'FEEDBACK', 'IMPACT_REPORT', 'SKIP_REASON']),
+  rating: z.number().int().min(1).max(5).optional(),
+  contentMarkdown: z.string().optional(),
+  sentiment: z.number().min(-1).max(1).optional(),
+  metaJson: z.string().optional(),
+});

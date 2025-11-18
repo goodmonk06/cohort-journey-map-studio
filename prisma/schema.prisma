@@ -18,29 +18,64 @@ model Cohort {
   descriptionMarkdown   String?
   startDate             DateTime
   endDate               DateTime?
+  status                CohortStatus              @default(PLANNED)
+  templateId            String?
+  imageUrl              String?
+  maxCapacity           Int?
+  settingsJson          String?                   @db.Text
   createdAt             DateTime                  @default(now())
+  updatedAt             DateTime                  @updatedAt
 
+  template              CohortTemplate?           @relation(fields: [templateId], references: [id], onDelete: SetNull)
   members               CohortMember[]
   milestones            JourneyMilestone[]
   eventAnnotations      JourneyEventAnnotation[]
+  phases                CohortPhase[]
+  insights              JourneyInsight[]
+  tags                  CohortTag[]
 
   @@index([communityId])
   @@index([startDate])
+  @@index([status])
+  @@index([templateId])
+}
+
+enum CohortStatus {
+  PLANNED
+  ACTIVE
+  PAUSED
+  COMPLETED
+  ARCHIVED
 }
 
 model CohortMember {
-  id        String    @id @default(cuid())
-  cohortId  String
-  memberId  String
-  joinedAt  DateTime  @default(now())
-  leftAt    DateTime?
-  role      MemberRole @default(PARTICIPANT)
-  metaJson  String?   @db.Text
+  id                String              @id @default(cuid())
+  cohortId          String
+  memberId          String
+  joinedAt          DateTime            @default(now())
+  leftAt            DateTime?
+  role              MemberRole          @default(PARTICIPANT)
+  status            MemberStatus        @default(ACTIVE)
+  participationScore Float?
+  impactScore       Float?
+  metaJson          String?             @db.Text
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
 
-  cohort    Cohort    @relation(fields: [cohortId], references: [id], onDelete: Cascade)
+  cohort            Cohort              @relation(fields: [cohortId], references: [id], onDelete: Cascade)
+  journeyEntries    MemberJourneyEntry[]
+  eventResponses    EventResponse[]
 
   @@index([cohortId])
   @@index([memberId])
+  @@index([status])
+}
+
+enum MemberStatus {
+  ACTIVE
+  PAUSED
+  COMPLETED
+  WITHDRAWN
 }
 
 enum MemberRole {
@@ -52,36 +87,64 @@ enum MemberRole {
 model JourneyMilestone {
   id                  String                    @id @default(cuid())
   cohortId            String
+  phaseId             String?
   orderIndex          Int
   title               String
   descriptionMarkdown String?
   targetDate          DateTime?
+  completedDate       DateTime?
+  status              MilestoneStatus           @default(PENDING)
   tagsJson            String?                   @db.Text
   createdAt           DateTime                  @default(now())
+  updatedAt           DateTime                  @updatedAt
 
   cohort              Cohort                    @relation(fields: [cohortId], references: [id], onDelete: Cascade)
+  phase               CohortPhase?              @relation(fields: [phaseId], references: [id], onDelete: SetNull)
   eventAnnotations    JourneyEventAnnotation[]
 
   @@unique([cohortId, orderIndex])
   @@index([cohortId])
+  @@index([phaseId])
+  @@index([status])
+}
+
+enum MilestoneStatus {
+  PENDING
+  IN_PROGRESS
+  COMPLETED
+  SKIPPED
 }
 
 model JourneyEventAnnotation {
-  id              String       @id @default(cuid())
+  id              String            @id @default(cuid())
   cohortId        String
   milestoneId     String?
-  ts              DateTime     @default(now())
+  createdBy       String?
+  ts              DateTime          @default(now())
   eventType       EventType
-  summaryMarkdown String       @db.Text
-  impactScore     Int          @default(0)
-  metaJson        String?      @db.Text
+  summaryMarkdown String            @db.Text
+  impactScore     Int               @default(0)
+  visibility      EventVisibility   @default(PUBLIC)
+  attachmentsJson String?           @db.Text
+  metaJson        String?           @db.Text
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
 
-  cohort          Cohort       @relation(fields: [cohortId], references: [id], onDelete: Cascade)
+  cohort          Cohort            @relation(fields: [cohortId], references: [id], onDelete: Cascade)
   milestone       JourneyMilestone? @relation(fields: [milestoneId], references: [id], onDelete: SetNull)
+  responses       EventResponse[]
 
   @@index([cohortId])
   @@index([milestoneId])
   @@index([ts])
+  @@index([eventType])
+}
+
+enum EventVisibility {
+  PUBLIC
+  MEMBERS_ONLY
+  FACILITATORS_ONLY
+  PRIVATE
 }
 
 enum EventType {
@@ -90,4 +153,206 @@ enum EventType {
   CONFLICT
   CELEBRATION
   OTHER
+}
+// NEW MODELS TO ADD TO SCHEMA
+
+// Cohort Templates for reusable journey designs
+model CohortTemplate {
+  id                  String    @id @default(cuid())
+  key                 String    @unique
+  name                String
+  descriptionMarkdown String?
+  category            String?
+  durationDays        Int?
+  isPublic            Boolean   @default(true)
+  usageCount          Int       @default(0)
+  tagsJson            String?   @db.Text
+  settingsJson        String?   @db.Text
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  cohorts             Cohort[]
+  milestones          TemplateMilestone[]
+  tags                TemplateTag[]
+
+  @@index([category])
+  @@index([isPublic])
+}
+
+// Template Milestones (blueprint for journey milestones)
+model TemplateMilestone {
+  id                  String           @id @default(cuid())
+  templateId          String
+  orderIndex          Int
+  title               String
+  descriptionMarkdown String?
+  suggestedDayOffset  Int?
+  tagsJson            String?          @db.Text
+  createdAt           DateTime         @default(now())
+
+  template            CohortTemplate   @relation(fields: [templateId], references: [id], onDelete: Cascade)
+
+  @@unique([templateId, orderIndex])
+  @@index([templateId])
+}
+
+// Cohort Phases (higher-level grouping of milestones)
+model CohortPhase {
+  id                  String              @id @default(cuid())
+  cohortId            String
+  name                String
+  descriptionMarkdown String?
+  orderIndex          Int
+  startDate           DateTime?
+  endDate             DateTime?
+  status              PhaseStatus         @default(UPCOMING)
+  createdAt           DateTime            @default(now())
+  updatedAt           DateTime            @updatedAt
+
+  cohort              Cohort              @relation(fields: [cohortId], references: [id], onDelete: Cascade)
+  milestones          JourneyMilestone[]
+
+  @@unique([cohortId, orderIndex])
+  @@index([cohortId])
+  @@index([status])
+}
+
+enum PhaseStatus {
+  UPCOMING
+  ACTIVE
+  COMPLETED
+}
+
+// Member Journey Entries (individual tracking)
+model MemberJourneyEntry {
+  id              String        @id @default(cuid())
+  memberId        String
+  cohortMemberId  String
+  entryType       JourneyEntryType
+  title           String?
+  contentMarkdown String        @db.Text
+  sentiment       Float?
+  isPrivate       Boolean       @default(false)
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  cohortMember    CohortMember  @relation(fields: [cohortMemberId], references: [id], onDelete: Cascade)
+
+  @@index([cohortMemberId])
+  @@index([memberId])
+  @@index([entryType])
+  @@index([createdAt])
+}
+
+enum JourneyEntryType {
+  REFLECTION
+  GOAL
+  LEARNING
+  CHALLENGE
+  CELEBRATION
+  NOTE
+}
+
+// Event Responses (member-level feedback on events)
+model EventResponse {
+  id              String                    @id @default(cuid())
+  eventId         String
+  cohortMemberId  String
+  responseType    EventResponseType
+  rating          Int?
+  contentMarkdown String?                   @db.Text
+  sentiment       Float?
+  metaJson        String?                   @db.Text
+  createdAt       DateTime                  @default(now())
+  updatedAt       DateTime                  @updatedAt
+
+  event           JourneyEventAnnotation    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  cohortMember    CohortMember              @relation(fields: [cohortMemberId], references: [id], onDelete: Cascade)
+
+  @@unique([eventId, cohortMemberId])
+  @@index([eventId])
+  @@index([cohortMemberId])
+}
+
+enum EventResponseType {
+  ATTENDED
+  FEEDBACK
+  IMPACT_REPORT
+  SKIP_REASON
+}
+
+// Journey Insights (AI-generated or computed insights)
+model JourneyInsight {
+  id              String        @id @default(cuid())
+  cohortId        String
+  insightType     InsightType
+  title           String
+  descriptionMarkdown String    @db.Text
+  confidence      Float?
+  priority        InsightPriority @default(MEDIUM)
+  status          InsightStatus @default(NEW)
+  dataJson        String?       @db.Text
+  generatedBy     String?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  cohort          Cohort        @relation(fields: [cohortId], references: [id], onDelete: Cascade)
+
+  @@index([cohortId])
+  @@index([insightType])
+  @@index([status])
+  @@index([priority])
+}
+
+enum InsightType {
+  PATTERN_DETECTED
+  RISK_IDENTIFIED
+  OPPORTUNITY
+  RECOMMENDATION
+  BENCHMARK
+  PREDICTION
+}
+
+enum InsightPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum InsightStatus {
+  NEW
+  ACKNOWLEDGED
+  ACTIONED
+  DISMISSED
+}
+
+// Tags for cohorts
+model CohortTag {
+  id        String   @id @default(cuid())
+  cohortId  String
+  name      String
+  color     String?
+  createdAt DateTime @default(now())
+
+  cohort    Cohort   @relation(fields: [cohortId], references: [id], onDelete: Cascade)
+
+  @@unique([cohortId, name])
+  @@index([cohortId])
+  @@index([name])
+}
+
+// Tags for templates
+model TemplateTag {
+  id         String         @id @default(cuid())
+  templateId String
+  name       String
+  color      String?
+  createdAt  DateTime       @default(now())
+
+  template   CohortTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+
+  @@unique([templateId, name])
+  @@index([templateId])
+  @@index([name])
 }
